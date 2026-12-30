@@ -27,6 +27,13 @@
   .unknown{color:var(--warn)}
   .meta,.hinweis,.api-note{margin:.8rem 0 0;opacity:.85}
   .hinweis,.api-note{color:var(--warn)}
+  .generator{display:grid;gap:.8rem;max-width:760px}
+  .generator label{display:grid;gap:.3rem}
+  .generator textarea,.generator select,.generator button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--fg);padding:.65rem}
+  .generator textarea{min-height:8rem;resize:vertical}
+  .generator button{width:max-content;cursor:pointer}
+  .generator button:disabled{opacity:.6;cursor:wait}
+  .generator-output{margin:0;min-height:3rem;padding:1rem;border:1px solid var(--fg);white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -43,12 +50,30 @@
 <section aria-labelledby="domains-title">
   <h2 id="domains-title">DATENBEREICHE · URSACHE / WIRKUNG</h2>
   <div class="api-grid" id="api-cases"></div>
-  <p class="api-note">Keine Live-Daten: Eine API mit Feldern ist noch nicht definiert. Es werden keine externen Anfragen ausgeführt.</p>
+  <p class="api-note">Für die Live-Daten werden keine externen Anfragen ausgeführt. Der Codegenerator sendet Text nur nach Klick auf „Code erzeugen“ an das konfigurierte Backend.</p>
+</section>
+
+<section aria-labelledby="generator-title">
+  <h2 id="generator-title">SPRACHE → CODE</h2>
+  <form class="generator" id="code-form">
+    <label for="code-prompt">Beschreibe, was der Code tun soll</label>
+    <textarea id="code-prompt" name="prompt" maxlength="8000" required placeholder="Zum Beispiel: Erzeuge eine Funktion, die eine Liste von Zahlen summiert."></textarea>
+    <label for="code-language">Zielsprache</label>
+    <select id="code-language" name="language">
+      <option value="python">Python</option>
+      <option value="javascript">JavaScript</option>
+      <option value="css">CSS</option>
+    </select>
+    <button id="code-submit" type="submit">Code erzeugen</button>
+    <p id="code-status" class="meta" role="status" aria-live="polite"></p>
+    <pre id="code-output" class="generator-output" aria-label="Erzeugter Code"></pre>
+    <p class="api-note">Der erzeugte Code wird nur angezeigt, nicht ausgeführt. Prüfe ihn vor der Verwendung.</p>
+  </form>
 </section>
 </main>
 
 <script>
-// Nur lesen. Diese Seite schreibt nichts und ruft keine externen APIs auf.
+// Das Dashboard liest nur lokale Zustandswerte. Der Codegenerator sendet Anfragen nur nach Absenden des Formulars.
 const KEYS = ["cube_active", "cube_error_state", "cube_error_count", "cube_error_duration"];
 const SLOTS = 9;
 const CASE = {
@@ -161,6 +186,31 @@ renderApiCases();
 window.addEventListener("storage", e => { if (e.key === null || KEYS.includes(e.key)) aktualisieren(); });
 setInterval(aktualisieren, 1000);
 aktualisieren();
+
+$("code-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const prompt = $("code-prompt").value.trim();
+  const language = $("code-language").value;
+  const button = $("code-submit");
+  $("code-output").textContent = "";
+  $("code-status").textContent = "Code wird erzeugt…";
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt, language })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Die Anfrage ist fehlgeschlagen.");
+    $("code-output").textContent = result.code;
+    $("code-status").textContent = "Fertig.";
+  } catch (error) {
+    $("code-status").textContent = "Fehler: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
 </script>
 </body>
 </html>
