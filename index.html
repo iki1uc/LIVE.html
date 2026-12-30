@@ -3,25 +3,35 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
 <title>LIVE – External Monitor · 3</title>
 <style>
   :root{--bg:#000;--fg:#0f0;--panel:#020;--ok:#0f0;--warn:#fd3;--err:#f55;--none:#888;color-scheme:dark}
-  body{background:var(--bg);color:var(--fg);font-family:ui-monospace,Menlo,Consolas,monospace;margin:0;padding:1rem}
-  h2{margin:.2rem 0 1rem;font-size:1rem;letter-spacing:.15em}
-  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.8rem}
-  .tile{background:var(--panel);border:1px solid var(--fg);padding:1rem}
+  *{box-sizing:border-box}
+  body{background:var(--bg);color:var(--fg);font-family:ui-monospace,Menlo,Consolas,monospace;margin:0;padding:1rem;line-height:1.5}
+  main{max-width:1100px;margin:0 auto}
+  h1{margin:.2rem 0 1rem;font-size:1.1rem;letter-spacing:.12em}
+  h2{margin:1.5rem 0 .7rem;font-size:.95rem;letter-spacing:.1em}
+  .tiles,.api-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:.8rem}
+  .tile,.api-card{background:var(--panel);border:1px solid var(--fg);padding:1rem;min-width:0}
   .tile small{display:block;opacity:.75;letter-spacing:.12em}
-  .tile b{display:block;font-size:2.2rem;margin-top:.3rem;word-break:break-word}
+  .tile b{display:block;font-size:2rem;margin-top:.3rem;overflow-wrap:anywhere}
   .tile.ok{border-color:var(--ok)}.tile.ok b{color:var(--ok)}
   .tile.warn{border-color:var(--warn)}.tile.warn b{color:var(--warn)}
   .tile.err{border-color:var(--err)}.tile.err b{color:var(--err)}
   .tile.none{border-color:var(--none)}.tile.none b{color:var(--none)}
-  .meta,.hinweis{margin:.8rem 0 0;opacity:.8}
-  .hinweis{color:var(--warn)}
+  .api-card h3{margin:0 0 .6rem;font-size:1rem}
+  .api-card dl{margin:0;display:grid;gap:.45rem}
+  .api-card dl div{display:grid;grid-template-columns:5rem minmax(0,1fr);gap:.5rem}
+  .api-card dt{opacity:.7}.api-card dd{margin:0;overflow-wrap:anywhere}
+  .unknown{color:var(--warn)}
+  .meta,.hinweis,.api-note{margin:.8rem 0 0;opacity:.85}
+  .hinweis,.api-note{color:var(--warn)}
 </style>
 </head>
 <body>
-<h2>LIVE – External Monitor · 3</h2>
+<main>
+<h1>LIVE – External Monitor · 3</h1>
 <div class="tiles">
   <div class="tile" id="tile-slot"><small>1 · AKTIVER SLOT</small><b id="v-slot">–</b></div>
   <div class="tile none" id="tile-state" role="status" aria-live="polite"><small>2 · ZUSTAND</small><b id="v-state">lade…</b></div>
@@ -30,14 +40,59 @@
 <p class="meta" id="meta">lade…</p>
 <p class="hinweis" id="hinweis"></p>
 
+<section aria-labelledby="domains-title">
+  <h2 id="domains-title">DATENBEREICHE · URSACHE / WIRKUNG</h2>
+  <div class="api-grid" id="api-cases"></div>
+  <p class="api-note">Keine Live-Daten: Eine API mit Feldern ist noch nicht definiert. Es werden keine externen Anfragen ausgeführt.</p>
+</section>
+</main>
+
 <script>
-// Nur lesen. Diese Seite schreibt nichts.
+// Nur lesen. Diese Seite schreibt nichts und ruft keine externen APIs auf.
 const KEYS = ["cube_active", "cube_error_state", "cube_error_count", "cube_error_duration"];
-const SLOTS = 9;                 // Slots S1 bis S9
+const SLOTS = 9;
+const CASE = {
+  wetter: { datei: "wetter.wlan.html", api: "UNKNOWN", felder: [] },
+  soccer: { datei: "soccer.mylan.html", api: "UNKNOWN", felder: [] },
+  gewitter: { datei: "wetter.wlan.html", api: "UNKNOWN", felder: [] },
+  schach: { datei: "UNKNOWN", api: "UNKNOWN", felder: [] }
+};
+const apiCase = name => CASE[name] || { datei: "UNKNOWN", api: "UNKNOWN", felder: [] };
 let letzterStand = null, geaendert = null;
 const $ = id => document.getElementById(id);
 
-function zahl(s) {               // null = fehlt, sonst Zahl >= 0 oder "ungültig"
+function renderApiCases() {
+  const labels = { wetter: "Wetter", soccer: "Soccer", gewitter: "Gewitter / Blitze", schach: "Schach" };
+  const container = $("api-cases");
+  for (const [name, label] of Object.entries(labels)) {
+    const item = apiCase(name);
+    const card = document.createElement("article");
+    card.className = "api-card";
+    const heading = document.createElement("h3");
+    heading.textContent = label;
+    card.append(heading);
+
+    const details = document.createElement("dl");
+    for (const [key, title, value] of [
+      ["datei", "Datei", item.datei],
+      ["api", "API", item.api],
+      ["felder", "Felder", item.felder.length ? item.felder.join(", ") : "keine definiert"]
+    ]) {
+      const row = document.createElement("div");
+      const term = document.createElement("dt");
+      term.textContent = title;
+      const description = document.createElement("dd");
+      description.textContent = value;
+      if (key === "api" && value === "UNKNOWN") description.className = "unknown";
+      row.append(term, description);
+      details.append(row);
+    }
+    card.append(details);
+    container.append(card);
+  }
+}
+
+function zahl(s) {
   if (s === null) return { text: "–" };
   const t = s.trim(), n = t === "" ? NaN : Number(t);
   return Number.isFinite(n) && n >= 0 ? { n, text: String(n) } : { text: "ungültig (" + s + ")" };
@@ -102,7 +157,7 @@ function aktualisieren() {
         : "";
 }
 
-// Sofort bei Änderung durch die andere Seite, dazu eine Abfrage pro Sekunde als Sicherheitsnetz.
+renderApiCases();
 window.addEventListener("storage", e => { if (e.key === null || KEYS.includes(e.key)) aktualisieren(); });
 setInterval(aktualisieren, 1000);
 aktualisieren();
