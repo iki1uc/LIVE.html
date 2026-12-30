@@ -95,3 +95,13 @@ Er arbeitet ausschließlich mit Zahlen und deterministischen Naturzuständen.
 Der nanoWÜRFEL ist ein offenes Modell.
 Er kann frei genutzt, geteilt und angewendet werden.
 Interne Varianten werden nicht öffentlich bereitgestellt.
+
+## Sprache zu Code
+
+Die `index.html`-Seite enthält einen Generator für Python, JavaScript und CSS. Zum lokalen Betrieb wird Python 3 benötigt:
+
+1. Für einen OpenAI-kompatiblen Chat-Completions-Endpunkt die Umgebungsvariablen `CODE_API_URL`, `CODE_API_KEY` und `CODE_API_MODEL` setzen. `CODE_API_URL` muss die vollständige Chat-Completions-URL sein.
+2. `python3 code_server.py` aus diesem Verzeichnis starten.
+3. `http://127.0.0.1:8000` im Browser öffnen.
+
+Der API-Schlüssel bleibt im Python-Prozess und wird nicht an den Browser ausgegeben. Der Code wird nur als Text angezeigt und nicht ausgeführt. Ein statischer GitHub-Pages-Host kann das Python-Backend nicht starten; für eine öffentliche Bereitstellung muss das Backend separat gehostet und gegen Missbrauch geschützt werden.
