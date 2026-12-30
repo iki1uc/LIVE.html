@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIVE – External Monitor · 3</title>
+<style>
+  :root{--bg:#000;--fg:#0f0;--panel:#020;--ok:#0f0;--warn:#fd3;--err:#f55;--none:#888;color-scheme:dark}
+  body{background:var(--bg);color:var(--fg);font-family:ui-monospace,Menlo,Consolas,monospace;margin:0;padding:1rem}
+  h2{margin:.2rem 0 1rem;font-size:1rem;letter-spacing:.15em}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.8rem}
+  .tile{background:var(--panel);border:1px solid var(--fg);padding:1rem}
+  .tile small{display:block;opacity:.75;letter-spacing:.12em}
+  .tile b{display:block;font-size:2.2rem;margin-top:.3rem;word-break:break-word}
+  .tile.ok{border-color:var(--ok)}.tile.ok b{color:var(--ok)}
+  .tile.warn{border-color:var(--warn)}.tile.warn b{color:var(--warn)}
+  .tile.err{border-color:var(--err)}.tile.err b{color:var(--err)}
+  .tile.none{border-color:var(--none)}.tile.none b{color:var(--none)}
+  .meta,.hinweis{margin:.8rem 0 0;opacity:.8}
+  .hinweis{color:var(--warn)}
+</style>
+</head>
+<body>
+<h2>LIVE – External Monitor · 3</h2>
+<div class="tiles">
+  <div class="tile" id="tile-slot"><small>1 · AKTIVER SLOT</small><b id="v-slot">–</b></div>
+  <div class="tile none" id="tile-state" role="status" aria-live="polite"><small>2 · ZUSTAND</small><b id="v-state">lade…</b></div>
+  <div class="tile" id="tile-fehler"><small>3 · FEHLER · ANZAHL · DAUER</small><b id="v-fehler">–</b></div>
+</div>
+<p class="meta" id="meta">lade…</p>
+<p class="hinweis" id="hinweis"></p>
+
+<script>
+// Nur lesen. Diese Seite schreibt nichts.
+const KEYS = ["cube_active", "cube_error_state", "cube_error_count", "cube_error_duration"];
+const SLOTS = 9;                 // Slots S1 bis S9
+let letzterStand = null, geaendert = null;
+const $ = id => document.getElementById(id);
+
+function zahl(s) {               // null = fehlt, sonst Zahl >= 0 oder "ungültig"
+  if (s === null) return { text: "–" };
+  const t = s.trim(), n = t === "" ? NaN : Number(t);
+  return Number.isFinite(n) && n >= 0 ? { n, text: String(n) } : { text: "ungültig (" + s + ")" };
+}
+
+function lesen() {
+  const roh = {};
+  let lesbar = true;
+  try { for (const k of KEYS) roh[k] = localStorage.getItem(k); } catch (e) { lesbar = false; }
+  const g = k => (roh[k] === undefined ? null : roh[k]);
+  const vorhanden = lesbar ? KEYS.filter(k => g(k) !== null) : [];
+
+  let slotText = "–", slotKlasse = "";
+  if (g("cube_active") !== null) {
+    const t = g("cube_active").trim();
+    if (/^\d+$/.test(t)) {
+      const n = Number(t);
+      slotText = "S" + n;
+      slotKlasse = n >= 1 && n <= SLOTS ? "ok" : "warn";
+      if (slotKlasse === "warn") slotText += " (außerhalb 1–" + SLOTS + ")";
+    } else { slotText = "S? (" + t + ")"; slotKlasse = "warn"; }
+  }
+
+  let zustand, klasse;
+  const sRoh = g("cube_error_state");
+  if (!lesbar) { zustand = "SPEICHER GESPERRT"; klasse = "none"; }
+  else if (!vorhanden.length) { zustand = "KEINE DATEN"; klasse = "none"; }
+  else if (sRoh === null) { zustand = "UNBEKANNT"; klasse = "warn"; }
+  else {
+    const u = sRoh.trim().toUpperCase();
+    zustand = u || "LEER";
+    klasse = u === "OK" ? "ok" : /ERR|FAIL/.test(u) ? "err" : "warn";
+  }
+  const anzahl = zahl(g("cube_error_count")), dauer = zahl(g("cube_error_duration"));
+  return { roh, lesbar, vorhanden, slotText, slotKlasse, zustand, klasse, anzahl, dauer };
+}
+
+function alter() {
+  if (geaendert === null) return "noch keine Änderung beobachtet";
+  return "geändert vor " + Math.round((Date.now() - geaendert) / 1000) + " s";
+}
+
+function aktualisieren() {
+  const d = lesen();
+  const stand = JSON.stringify(d.roh) + d.lesbar;
+  if (letzterStand !== null && stand !== letzterStand) geaendert = Date.now();
+  letzterStand = stand;
+
+  $("v-slot").textContent = d.slotText;
+  $("tile-slot").className = "tile " + d.slotKlasse;
+  $("v-state").textContent = d.zustand;
+  $("tile-state").className = "tile " + d.klasse;
+  $("v-fehler").textContent = d.anzahl.text + " · " + d.dauer.text + (d.dauer.n !== undefined ? " s" : "");
+  $("tile-fehler").className = "tile " + (d.anzahl.n > 0 ? "err" : d.anzahl.n === 0 ? "ok" : "none");
+  $("meta").textContent = "Stand " + new Date().toLocaleTimeString() + " · " + alter();
+  $("hinweis").textContent = !d.lesbar
+    ? "Der Browser sperrt den Speicher für diese Seite."
+    : !d.vorhanden.length
+      ? "Keine Daten: Die Cube-Seite muss im selben Browser unter derselben Adresse (Protokoll, Host, Port) laufen."
+      : d.vorhanden.length < KEYS.length
+        ? "Es fehlen Schlüssel: " + KEYS.filter(k => !d.vorhanden.includes(k)).join(", ")
+        : "";
+}
+
+// Sofort bei Änderung durch die andere Seite, dazu eine Abfrage pro Sekunde als Sicherheitsnetz.
+window.addEventListener("storage", e => { if (e.key === null || KEYS.includes(e.key)) aktualisieren(); });
+setInterval(aktualisieren, 1000);
+aktualisieren();
+</script>
+</body>
+</html>
